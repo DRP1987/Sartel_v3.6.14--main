@@ -317,9 +317,11 @@ class MonitoringScreen(QWidget):
             self.signal_widgets[signal_name] = signal_widget
             self.signal_matchers[signal_name] = signal_config
             
-            # Pre-compute PGN for J1939 signals to optimize message processing
+            # Pre-compute PGN (and optionally SA) for J1939 signals to optimize message processing
             if signal_config.get('protocol') == 'j1939':
                 signal_config['_cached_pgn'] = SignalMatcher._extract_pgn(signal_config.get('can_id'))
+                if signal_config.get('match_sa', False):
+                    signal_config['_cached_sa'] = SignalMatcher._extract_sa(signal_config.get('can_id'))
             
             # Initialize status tracking to match LED's initial state (RED/False)
             self.signal_last_status[signal_name] = False
@@ -1400,13 +1402,21 @@ class MonitoringScreen(QWidget):
             is_relevant = False
             
             if protocol == 'j1939':
-                # For J1939, compare PGNs (ignore priority and source address)
+                # For J1939, compare PGNs (ignore priority by default)
                 received_pgn = SignalMatcher._extract_pgn(message.arbitration_id)
                 # Use cached PGN if available, otherwise extract it
                 config_pgn = signal_config.get('_cached_pgn')
                 if config_pgn is None:
                     config_pgn = SignalMatcher._extract_pgn(signal_can_id)
                 is_relevant = (received_pgn == config_pgn)
+
+                # Optionally also require the Source Address (SA) to match
+                if is_relevant and signal_config.get('match_sa', False):
+                    received_sa = SignalMatcher._extract_sa(message.arbitration_id)
+                    config_sa = signal_config.get('_cached_sa')
+                    if config_sa is None:
+                        config_sa = SignalMatcher._extract_sa(signal_can_id)
+                    is_relevant = (received_sa == config_sa)
             else:
                 # Standard CAN - exact CAN ID match
                 is_relevant = (message.arbitration_id == signal_can_id)

@@ -27,6 +27,19 @@ class SignalMatcher:
         return pgn
 
     @staticmethod
+    def _extract_sa(can_id: int) -> int:
+        """
+        Extract Source Address (SA) from a 29-bit J1939 CAN ID.
+
+        Args:
+            can_id: 29-bit CAN identifier
+
+        Returns:
+            8-bit SA value extracted from bits 0-7
+        """
+        return can_id & 0xFF
+
+    @staticmethod
     def match_signal(signal_config: Dict[str, Any], can_id: int, data: List[int]) -> bool:
         """
         Check if a received CAN message matches the signal configuration.
@@ -46,12 +59,22 @@ class SignalMatcher:
         protocol = signal_config.get('protocol', None)
         
         if protocol == 'j1939':
-            # For J1939, match by PGN only (ignore priority and source address)
+            # For J1939, match by PGN (ignoring priority) by default.
             received_pgn = SignalMatcher._extract_pgn(can_id)
             config_pgn = SignalMatcher._extract_pgn(config_can_id)
-            
+
             if received_pgn != config_pgn:
                 return False
+
+            # Optionally also require the Source Address (SA) to match, e.g.
+            # when the configured can_id encodes a specific SA such as
+            # "0x18F00401" and "match_sa": true is set in the signal config.
+            if signal_config.get('match_sa', False):
+                received_sa = SignalMatcher._extract_sa(can_id)
+                config_sa = SignalMatcher._extract_sa(config_can_id)
+
+                if received_sa != config_sa:
+                    return False
         else:
             # Standard CAN matching - exact CAN ID match
             if can_id != config_can_id:
